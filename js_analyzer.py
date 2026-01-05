@@ -1,8 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-JS Analyzer - Burp Suite Extension
-Focused JavaScript analysis with strict endpoint filtering to reduce noise.
-"""
+
 
 from burp import IBurpExtender, IContextMenuFactory, ITab
 
@@ -33,24 +30,18 @@ from ui.results_panel import ResultsPanel
 
 
 # ==================== ENDPOINT PATTERNS ====================
-# Focus on high-value API endpoints only
 
 ENDPOINT_PATTERNS = [
-    # API endpoints
     re.compile(r'["\']((?:https?:)?//[^"\']+/api/[a-zA-Z0-9/_-]+)["\']', re.IGNORECASE),
     re.compile(r'["\'](/api/v?\d*/[a-zA-Z0-9/_-]{2,})["\']', re.IGNORECASE),
     re.compile(r'["\'](/v\d+/[a-zA-Z0-9/_-]{2,})["\']', re.IGNORECASE),
     re.compile(r'["\'](/rest/[a-zA-Z0-9/_-]{2,})["\']', re.IGNORECASE),
     re.compile(r'["\'](/graphql[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
-    
-    # OAuth/Auth endpoints
     re.compile(r'["\'](/oauth[0-9]*/[a-zA-Z0-9/_-]+)["\']', re.IGNORECASE),
     re.compile(r'["\'](/auth[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
     re.compile(r'["\'](/login[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
     re.compile(r'["\'](/logout[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
     re.compile(r'["\'](/token[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
-    
-    # Sensitive paths
     re.compile(r'["\'](/admin[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
     re.compile(r'["\'](/dashboard[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
     re.compile(r'["\'](/internal[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
@@ -60,57 +51,56 @@ ENDPOINT_PATTERNS = [
     re.compile(r'["\'](/private[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
     re.compile(r'["\'](/upload[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
     re.compile(r'["\'](/download[a-zA-Z0-9/_-]*)["\']', re.IGNORECASE),
-    
-    # Well-known paths
     re.compile(r'["\'](/\.well-known/[a-zA-Z0-9/_-]+)["\']', re.IGNORECASE),
     re.compile(r'["\'](/idp/[a-zA-Z0-9/_-]+)["\']', re.IGNORECASE),
 ]
 
-# URL patterns - full URLs
 URL_PATTERNS = [
     re.compile(r'["\'](https?://[^\s"\'<>]{10,})["\']'),
     re.compile(r'["\'](wss?://[^\s"\'<>]{10,})["\']'),
     re.compile(r'["\'](sftp://[^\s"\'<>]{10,})["\']'),
-    # Cloud storage
     re.compile(r'(https?://[a-zA-Z0-9.-]+\.s3[a-zA-Z0-9.-]*\.amazonaws\.com[^\s"\'<>]*)'),
     re.compile(r'(https?://[a-zA-Z0-9.-]+\.blob\.core\.windows\.net[^\s"\'<>]*)'),
     re.compile(r'(https?://storage\.googleapis\.com/[^\s"\'<>]*)'),
 ]
 
-# Secret patterns
 SECRET_PATTERNS = [
-    (re.compile(r'(AKIA[0-9A-Z]{16})'), "AWS Key"),
-    (re.compile(r'(AIza[0-9A-Za-z\-_]{35})'), "Google API"),
-    (re.compile(r'(sk_live_[0-9a-zA-Z]{24,})'), "Stripe Live"),
+    (re.compile(r'(AIza[0-9A-Za-z\-_]{35})'), "Google API Key"),
+    (re.compile(r'(6L[0-9A-Za-z\-_]{38})'), "Google reCAPTCHA"),
+    (re.compile(r'(ya29\.[0-9A-Za-z\-_]+)'), "Google OAuth Token"),
+    (re.compile(r'(A[SK]IA[0-9A-Z]{16})'), "AWS Access Key"),
+    (re.compile(r'(amzn\.mws\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'), "AWS MWS Token"),
+    (re.compile(r'(EAACEdEose0cBA[0-9A-Za-z]+)'), "Facebook Access Token"),
+    (re.compile(r'(key-[0-9a-zA-Z]{32})'), "Mailgun API Key"),
+    (re.compile(r'(SK[0-9a-fA-F]{32})'), "Twilio API Key"),
+    (re.compile(r'(AC[a-zA-Z0-9_\-]{32})'), "Twilio Account SID"),
+    (re.compile(r'(sk_live_[0-9a-zA-Z]{24,})'), "Stripe Live Key"),
     (re.compile(r'(ghp_[0-9a-zA-Z]{36})'), "GitHub PAT"),
     (re.compile(r'(xox[baprs]-[0-9a-zA-Z\-]{10,48})'), "Slack Token"),
-    (re.compile(r'(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+)'), "JWT"),
-    (re.compile(r'(-----BEGIN (?:RSA |EC )?PRIVATE KEY-----)'), "Private Key"),
-    (re.compile(r'(mongodb(?:\+srv)?://[^\s"\'<>]+)'), "MongoDB"),
-    (re.compile(r'(postgres(?:ql)?://[^\s"\'<>]+)'), "PostgreSQL"),
+    (re.compile(r'(basic\s+[a-zA-Z0-9=:_\+\/-]{20,})', re.IGNORECASE), "Basic Auth"),
+    (re.compile(r'(bearer\s+[a-zA-Z0-9_\-\.=:_\+\/]{20,})', re.IGNORECASE), "Bearer Token"),
+    (re.compile(r'(api[key|\s+]+[a-zA-Z0-9_\-]{20,})', re.IGNORECASE), "Generic API Key"),
+    (re.compile(r'(-----BEGIN RSA PRIVATE KEY-----)'), "RSA Private Key"),
+    (re.compile(r'(-----BEGIN DSA PRIVATE KEY-----)'), "DSA Private Key"),
+    (re.compile(r'(-----BEGIN EC PRIVATE KEY-----)'), "EC Private Key"),
+    (re.compile(r'(-----BEGIN PGP PRIVATE KEY BLOCK-----)'), "PGP Private Key"),
+    (re.compile(r'(eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.?[A-Za-z0-9_\-\.+/=]*)'), "JWT Token"),
+    (re.compile(r'(mongodb(?:\+srv)?://[^\s"\'<>]+)'), "MongoDB Connection"),
+    (re.compile(r'(postgres(?:ql)?://[^\s"\'<>]+)'), "PostgreSQL Connection"),
+    (re.compile(r'(mysql://[^\s"\'<>]+)'), "MySQL Connection"),
+    (re.compile(r'(?:password|passwd|pwd|token|secret|key)\s*[=:]\s*[\'"]?([a-zA-Z0-9_\-]{8,})[\'"]?', re.IGNORECASE), "Password/Secret/Token"),
+    (re.compile(r'(?:api[_-]?key|access[_-]?token|secret[_-]?key)\s*[=:]\s*[\'"]?([a-zA-Z0-9_\-]{20,})[\'"]?', re.IGNORECASE), "API Key/Access Token"),
+    (re.compile(r'[A-Z_]+(?:SECRET|KEY|TOKEN|PASSWORD|PASSWD|PWD)[A-Z_]*\s*=\s*[\'"]([a-zA-Z0-9_\-]{16,})[\'"]'), "Secret/Key Variable"),
+    (re.compile(r'([a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})'), "UUID"),
 ]
 
-# Email pattern
 EMAIL_PATTERN = re.compile(r'([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6})')
 
-# File patterns - detect references to sensitive file types
 FILE_PATTERNS = re.compile(
-    r'["\']([a-zA-Z0-9_/.-]+\.(?:'
-    r'sql|csv|xlsx|xls|json|xml|yaml|yml|'  # Data files
-    r'txt|log|conf|config|cfg|ini|env|'      # Config/logs
-    r'bak|backup|old|orig|copy|'              # Backups
-    r'key|pem|crt|cer|p12|pfx|'               # Certificates
-    r'doc|docx|pdf|'                          # Documents
-    r'zip|tar|gz|rar|7z|'                     # Archives
-    r'sh|bat|ps1|py|rb|pl'                    # Scripts
-    r'))["\']',
+    r'["\']([a-zA-Z0-9_/.-]+\.(?:sql|csv|xlsx|xls|json|xml|yaml|yml|txt|log|conf|config|cfg|ini|env|bak|backup|old|orig|copy|key|pem|crt|cer|p12|pfx|doc|docx|pdf|zip|tar|gz|rar|7z|sh|bat|ps1|py|rb|pl))["\']',
     re.IGNORECASE
 )
 
-# ==================== NOISE FILTERS ====================
-# Extensive list of patterns to EXCLUDE
-
-# Domains to exclude from URLs (XML namespaces, standards, etc.)
 NOISE_DOMAINS = {
     'www.w3.org', 'schemas.openxmlformats.org', 'schemas.microsoft.com',
     'purl.org', 'purl.oclc.org', 'openoffice.org', 'docs.oasis-open.org',
@@ -122,39 +112,23 @@ NOISE_DOMAINS = {
     'jqwidgets.com', 'ag-grid.com',
 }
 
-# Path prefixes that indicate module imports (NOT real endpoints)
-MODULE_PREFIXES = (
-    './', '../', '.../', 
-    './lib', '../lib', './utils', '../utils',
-    './node_modules', '../node_modules',
-    './src', '../src', './dist', '../dist',
-)
-
-# Patterns that are clearly internal JS/build artifacts
 NOISE_PATTERNS = [
-    # Module/library imports
-    re.compile(r'^\.\.?/'),  # Starts with ./ or ../
-    re.compile(r'^[a-z]{2}(-[a-z]{2})?\.js$'),  # Locale files: en.js, en-gb.js
-    re.compile(r'^[a-z]{2}(-[a-z]{2})?$'),  # Just locale: en, en-gb
-    re.compile(r'-xform$'),  # Excel xform modules
-    re.compile(r'^sha\d*$'),  # sha, sha1, sha256
-    re.compile(r'^aes$|^des$|^md5$'),  # Crypto modules
-    
-    # PDF internal structure
-    re.compile(r'^/[A-Z][a-z]+\s'),  # /Type /Font, /Filter /Standard
-    re.compile(r'^/[A-Z][a-z]+$'),  # /Parent, /Kids, /Resources
-    re.compile(r'^\d+ \d+ R$'),  # PDF object references
-    
-    # Excel/XML internal paths
-    re.compile(r'^xl/'),  # Excel internal
-    re.compile(r'^docProps/'),  # Document properties
-    re.compile(r'^_rels/'),  # Relationships
-    re.compile(r'^META-INF/'),  # Manifest
-    re.compile(r'\.xml$'),  # XML files
+    re.compile(r'^\.\.?/'),
+    re.compile(r'^[a-z]{2}(-[a-z]{2})?\.js$'),
+    re.compile(r'^[a-z]{2}(-[a-z]{2})?$'),
+    re.compile(r'-xform$'),
+    re.compile(r'^sha\d*$'),
+    re.compile(r'^aes$|^des$|^md5$'),
+    re.compile(r'^/[A-Z][a-z]+\s'),
+    re.compile(r'^/[A-Z][a-z]+$'),
+    re.compile(r'^\d+ \d+ R$'),
+    re.compile(r'^xl/'),
+    re.compile(r'^docProps/'),
+    re.compile(r'^_rels/'),
+    re.compile(r'^META-INF/'),
+    re.compile(r'\.xml$'),
     re.compile(r'^worksheets/'),
     re.compile(r'^theme/'),
-    
-    # Build/bundler artifacts
     re.compile(r'^webpack'),
     re.compile(r'^zone\.js$'),
     re.compile(r'^readable-stream/'),
@@ -164,19 +138,16 @@ NOISE_PATTERNS = [
     re.compile(r'^events$'),
     re.compile(r'^util$'),
     re.compile(r'^path$'),
-    
-    # Generic noise
-    re.compile(r'^\+'),  # Starts with +
-    re.compile(r'^\$\{'),  # Template literal
-    re.compile(r'^#'),  # Fragment only
+    re.compile(r'^\+'),
+    re.compile(r'^\$\{'),
+    re.compile(r'^#'),
     re.compile(r'^\?\ref='),
-    re.compile(r'^/[a-z]$'),  # Single letter paths
-    re.compile(r'^/[A-Z]$'),  # Single letter paths
-    re.compile(r'^http://$'),  # Empty http://
-    re.compile(r'_ngcontent'),  # Angular internals
+    re.compile(r'^/[a-z]$'),
+    re.compile(r'^/[A-Z]$'),
+    re.compile(r'^http://$'),
+    re.compile(r'_ngcontent'),
 ]
 
-# Specific strings to exclude
 NOISE_STRINGS = {
     'http://', 'https://', '/a', '/P', '/R', '/V', '/W',
     'zone.js', 'bn.js', 'hash.js', 'md5.js', 'sha.js', 'des.js',
@@ -185,38 +156,33 @@ NOISE_STRINGS = {
 
 
 class BurpExtender(IBurpExtender, IContextMenuFactory, ITab):
-    """JS Analyzer with noise-reduced endpoint detection."""
-    
+
     def registerExtenderCallbacks(self, callbacks):
         self._callbacks = callbacks
         self._helpers = callbacks.getHelpers()
-        
-        callbacks.setExtensionName("JS Analyzer")
-        
+
+        callbacks.setExtensionName("JS Analyzer Extended")
+
         self._stdout = PrintWriter(callbacks.getStdout(), True)
         self._stderr = PrintWriter(callbacks.getStderr(), True)
-        
-        # Results storage
+
         self.all_findings = []
         self.seen_values = set()
-        
-        # Initialize UI
+
         self.panel = ResultsPanel(callbacks, self)
-        
+
         callbacks.registerContextMenuFactory(self)
         callbacks.addSuiteTab(self)
-        
-        self._log("JS Analyzer loaded - Right-click JS responses to analyze")
-    
+
     def _log(self, msg):
         self._stdout.println("[JS Analyzer] " + str(msg))
-    
+
     def getTabCaption(self):
         return "JS Analyzer"
-    
+
     def getUiComponent(self):
         return self.panel
-    
+
     def createMenuItems(self, invocation):
         menu = ArrayList()
         try:
@@ -228,14 +194,12 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab):
         except Exception as e:
             self._log("Menu error: " + str(e))
         return menu
-    
+
     def analyze_response(self, message_info):
-        """Analyze a response."""
         response = message_info.getResponse()
         if not response:
             return
-        
-        # Get source URL
+
         try:
             req_info = self._helpers.analyzeRequest(message_info)
             url = str(req_info.getUrl())
@@ -243,22 +207,17 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab):
             if len(source_name) > 40:
                 source_name = source_name[:40] + "..."
         except:
-            url = "Unknown"
             source_name = "Unknown"
-        
-        # Get response body
+
         resp_info = self._helpers.analyzeResponse(response)
         body_offset = resp_info.getBodyOffset()
         body = self._helpers.bytesToString(response[body_offset:])
-        
+
         if len(body) < 50:
             return
-        
-        self._log("Analyzing: " + source_name)
-        
+
         new_findings = []
-        
-        # 1. Extract endpoints
+
         for pattern in ENDPOINT_PATTERNS:
             for match in pattern.finditer(body):
                 value = match.group(1).strip()
@@ -266,8 +225,7 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab):
                     finding = self._add_finding("endpoints", value, source_name)
                     if finding:
                         new_findings.append(finding)
-        
-        # 2. URLs
+
         for pattern in URL_PATTERNS:
             for match in pattern.finditer(body):
                 value = match.group(1).strip() if match.lastindex else match.group(0).strip()
@@ -275,162 +233,114 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab):
                     finding = self._add_finding("urls", value, source_name)
                     if finding:
                         new_findings.append(finding)
-        
-        # 3. Secrets
-        for pattern, _ in SECRET_PATTERNS:
+
+        for pattern, secret_type in SECRET_PATTERNS:
             for match in pattern.finditer(body):
                 value = match.group(1).strip()
                 if self._is_valid_secret(value):
                     masked = value[:10] + "..." + value[-4:] if len(value) > 20 else value
-                    finding = self._add_finding("secrets", masked, source_name)
+                    display_value = "[%s] %s" % (secret_type, masked)
+                    finding = self._add_finding("secrets", display_value, source_name)
                     if finding:
                         new_findings.append(finding)
-        
-        # 4. Emails
+
         for match in EMAIL_PATTERN.finditer(body):
             value = match.group(1).strip()
             if self._is_valid_email(value):
                 finding = self._add_finding("emails", value, source_name)
                 if finding:
                     new_findings.append(finding)
-        
-        # 5. Files (sensitive file references)
+
         for match in FILE_PATTERNS.finditer(body):
             value = match.group(1).strip()
             if self._is_valid_file(value):
                 finding = self._add_finding("files", value, source_name)
                 if finding:
                     new_findings.append(finding)
-        
-        # Update UI
+
         if new_findings:
-            self._log("Found %d new items" % len(new_findings))
             self.panel.add_findings(new_findings, source_name)
-        else:
-            self._log("No new findings")
-    
+
     def _add_finding(self, category, value, source):
-        """Add a finding if not duplicate."""
         key = category + ":" + value
         if key in self.seen_values:
             return None
-        
         self.seen_values.add(key)
-        finding = {
-            "category": category,
-            "value": value,
-            "source": source,
-        }
+        finding = {"category": category, "value": value, "source": source}
         self.all_findings.append(finding)
         return finding
-    
+
     def _is_valid_endpoint(self, value):
-        """Strict endpoint validation - reject noise."""
         if not value or len(value) < 3:
             return False
-        
-        # Check exact matches first
         if value in NOISE_STRINGS:
             return False
-        
-        # Check noise patterns
         for pattern in NOISE_PATTERNS:
             if pattern.search(value):
                 return False
-        
-        # Must start with / and have some path
         if not value.startswith('/'):
             return False
-        
-        # Skip if just a single segment with no meaning
         parts = value.split('/')
         if len(parts) < 2 or all(len(p) < 2 for p in parts if p):
             return False
-        
         return True
-    
+
     def _is_valid_url(self, value):
-        """Strict URL validation."""
         if not value or len(value) < 15:
             return False
-        
         val_lower = value.lower()
-        
-        # Check for noise domains
         for domain in NOISE_DOMAINS:
             if domain in val_lower:
                 return False
-        
-        # Skip if contains placeholder patterns
         if '{' in value or 'undefined' in val_lower or 'null' in val_lower:
             return False
-        
-        # Skip data URIs
         if val_lower.startswith('data:'):
             return False
-        
-        # Skip if ends with common static extensions
         if any(val_lower.endswith(ext) for ext in ['.css', '.png', '.jpg', '.gif', '.svg', '.woff', '.ttf']):
             return False
-        
         return True
-    
+
     def _is_valid_secret(self, value):
-        """Validate secrets."""
-        if not value or len(value) < 10:
+        if not value or len(value) < 8:
             return False
-        
         val_lower = value.lower()
-        if any(x in val_lower for x in ['example', 'placeholder', 'your', 'xxxx', 'test']):
+        if any(x in val_lower for x in ['example', 'placeholder', 'your_', 'xxxx', 'test123', 'sample']):
             return False
-        
+        if re.match(r'^[0-]+$', value.replace('-', '')):
+            return False
         return True
-    
+
     def _is_valid_email(self, value):
-        """Validate emails."""
         if not value or '@' not in value:
             return False
-        
         val_lower = value.lower()
         domain = value.split('@')[-1].lower()
-        
         if domain in {'example.com', 'test.com', 'domain.com', 'placeholder.com'}:
             return False
-        
         if any(x in val_lower for x in ['example', 'test', 'placeholder', 'noreply']):
             return False
-        
         return True
-    
+
     def _is_valid_file(self, value):
-        """Validate file references."""
         if not value or len(value) < 3:
             return False
-        
         val_lower = value.lower()
-        
-        # Skip common JS/build files
         if any(x in val_lower for x in [
             'package.json', 'tsconfig.json', 'webpack', 'babel',
             'eslint', 'prettier', 'node_modules', '.min.',
             'polyfill', 'vendor', 'chunk', 'bundle'
         ]):
             return False
-        
-        # Skip source maps
         if val_lower.endswith('.map'):
             return False
-        
-        # Skip common locale/language files
         if val_lower.endswith('.json') and len(value.split('/')[-1]) <= 7:
             return False
-        
         return True
-    
+
     def clear_results(self):
         self.all_findings = []
         self.seen_values = set()
-    
+
     def get_all_findings(self):
         return self.all_findings
 
@@ -439,7 +349,7 @@ class AnalyzeAction(ActionListener):
     def __init__(self, extender, invocation):
         self.extender = extender
         self.invocation = invocation
-    
+
     def actionPerformed(self, event):
         messages = self.invocation.getSelectedMessages()
         for msg in messages:
